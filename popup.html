@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HighlightVault</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+
+  <!-- ── Header ───────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-brand">
+      <div class="brand-icon" id="brandIcon"></div>
+      <span class="brand-name">HighlightVault</span>
+    </div>
+    <div class="header-actions">
+      <span class="count-badge" id="countBadge">0</span>
+      <button class="icon-btn" id="settingsBtn" title="Clear all highlights" aria-label="Settings"></button>
+    </div>
+  </header>
+
+  <!-- ── Header Divider ───────────────────────────────────── -->
+  <div class="header-divider"></div>
+
+  <!-- ── AI Summarize Section ─────────────────────────────── -->
+  <div class="summarize-section">
+    <button class="btn-summarize" id="summarizeBtn">
+      <span class="btn-icon"></span>
+      <span class="btn-label">Summarize All Highlights</span>
+    </button>
+  </div>
+
+  <!-- ── API Key Input (hidden by default) ────────────────── -->
+  <div class="api-key-section hidden" id="apiKeySection">
+    <p class="api-key-hint">Enter your OpenAI API key to use AI summarization</p>
+    <div class="api-key-row">
+      <input type="password" id="apiKeyInput" placeholder="sk-..." class="api-input" autocomplete="off" />
+      <button class="btn-save-key" id="saveKeyBtn">Save</button>
+    </div>
+  </div>
+
+  <!-- ── Summary Output (hidden by default) ───────────────── -->
+  <div class="summary-box hidden" id="summaryBox">
+    <div class="summary-header">
+      <span class="summary-label">AI Summary</span>
+      <button class="icon-btn-sm" id="closeSummary" aria-label="Close summary"></button>
+    </div>
+    <div class="summary-content" id="summaryContent"></div>
+  </div>
+
+  <!-- ── Highlights List ──────────────────────────────────── -->
+  <div class="list-container">
+    <div id="highlightsList"></div>
+    <div class="empty-state hidden" id="emptyState">
+      <div class="empty-icon" id="emptyIcon"></div>
+      <p class="empty-title">No highlights yet</p>
+      <p class="empty-desc">Select any text on a webpage to save it here</p>
+    </div>
+  </div>
+
+  <!-- ── Footer ───────────────────────────────────────────── -->
+  <div class="footer">
+    <span class="footer-text">Saved locally &middot; Private &amp; secure</span>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
