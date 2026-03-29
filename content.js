@@ -18,6 +18,13 @@
     "#DDA0DD",
   ];
 
+  // ── Bubble SVG icons (inline, no external deps) ───────────
+  const BUBBLE_ICONS = {
+    highlight: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+    close:     `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    check:     `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+  };
+
   // ── Shadow DOM host for bubble isolation ──────────────────
   let hostEl = null;
   let shadowRoot = null;
@@ -33,61 +40,75 @@
 
   // ── Bubble styles (injected into shadow root) ─────────────
   const BUBBLE_CSS = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     .hv-bubble {
       position: fixed;
+      z-index: 2147483647;
+      background: #111827;
+      border-radius: 10px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.08);
+      padding: 0;
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      animation: hvFadeIn 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+      pointer-events: all;
+      white-space: nowrap;
+    }
+    @keyframes hvFadeIn {
+      from { opacity: 0; transform: translateY(4px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .hv-save-btn {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      background: #1e1e24;
-      color: #f0f0f5;
-      border: 1px solid #35354a;
-      border-radius: 999px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      gap: 7px;
+      padding: 9px 14px;
+      background: transparent;
+      border: none;
+      color: #f9fafb;
+      font-family: inherit;
       font-size: 13px;
-      line-height: 1;
+      font-weight: 600;
       cursor: pointer;
-      user-select: none;
-      pointer-events: auto;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.45);
-      opacity: 0;
-      transform: translateY(6px);
-      animation: hv-fadeIn 0.18s ease forwards;
       white-space: nowrap;
-      z-index: 999999;
+      transition: background 0.15s;
     }
-    @keyframes hv-fadeIn {
-      to { opacity: 1; transform: translateY(0); }
+    .hv-save-btn:hover { background: rgba(255,255,255,0.08); }
+    .hv-save-btn svg { color: #60a5fa; flex-shrink: 0; }
+
+    .hv-divider {
+      width: 1px;
+      background: rgba(255,255,255,0.1);
+      flex-shrink: 0;
     }
-    .hv-bubble:hover {
-      background: #28283a;
-    }
-    .hv-bubble .hv-save-label {
-      pointer-events: auto;
-    }
-    .hv-bubble .hv-close {
+
+    .hv-close-btn {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: transparent;
+      width: 34px;
       border: none;
-      color: #7a7a8a;
-      font-size: 14px;
+      background: transparent;
+      color: #9ca3af;
       cursor: pointer;
-      padding: 0;
-      line-height: 1;
-      pointer-events: auto;
-      transition: color 0.15s, background 0.15s;
+      transition: background 0.15s, color 0.15s;
+      flex-shrink: 0;
     }
-    .hv-bubble .hv-close:hover {
-      color: #f0f0f5;
-      background: rgba(255,255,255,0.08);
-    }
+    .hv-close-btn:hover { background: rgba(255,255,255,0.08); color: #f9fafb; }
+
     .hv-saved {
-      color: #90EE90;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      color: #34d399;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
     }
   `;
 
@@ -104,8 +125,12 @@
     bubbleEl = document.createElement("div");
     bubbleEl.className = "hv-bubble";
     bubbleEl.innerHTML = `
-      <span class="hv-save-label">💾 Save Highlight</span>
-      <button class="hv-close" aria-label="Close">✕</button>
+      <button class="hv-save-btn">
+        ${BUBBLE_ICONS.highlight}
+        Save highlight
+      </button>
+      <div class="hv-divider"></div>
+      <button class="hv-close-btn" aria-label="Close">${BUBBLE_ICONS.close}</button>
     `;
 
     shadowRoot.appendChild(bubbleEl);
@@ -124,14 +149,14 @@
     bubbleEl.style.top = top + "px";
 
     // ── Save click handler ──────────────────────────────────
-    const saveLabel = bubbleEl.querySelector(".hv-save-label");
-    saveLabel.addEventListener("click", (e) => {
+    const saveBtn = bubbleEl.querySelector(".hv-save-btn");
+    saveBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       saveHighlight(selectedText);
     });
 
     // ── Close button handler ────────────────────────────────
-    const closeBtn = bubbleEl.querySelector(".hv-close");
+    const closeBtn = bubbleEl.querySelector(".hv-close-btn");
     closeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       removeBubble();
@@ -168,17 +193,19 @@
   // ── Brief "Saved!" confirmation in the bubble ─────────────
   function showSavedConfirmation() {
     if (!bubbleEl) return;
-    const label = bubbleEl.querySelector(".hv-save-label");
-    if (label) {
-      label.textContent = "✅ Saved!";
-      label.classList.add("hv-saved");
-    }
-    const closeBtn = bubbleEl.querySelector(".hv-close");
-    if (closeBtn) closeBtn.style.display = "none";
-
+    // Replace bubble content with a compact saved state
+    bubbleEl.innerHTML = `
+      <div class="hv-saved">
+        ${BUBBLE_ICONS.check}
+        Saved
+      </div>
+    `;
+    // Fade out then remove
     setTimeout(() => {
-      removeBubble();
-    }, 1200);
+      bubbleEl.style.opacity = "0";
+      bubbleEl.style.transition = "opacity 0.2s";
+      setTimeout(removeBubble, 200);
+    }, 1000);
   }
 
   // ── Listen for text selection ─────────────────────────────

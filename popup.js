@@ -26,9 +26,6 @@
   const summarizeBtn       = document.getElementById("summarizeBtn");
   const summarizeBtnIcon   = summarizeBtn.querySelector(".btn-icon");
   const summarizeBtnLabel  = summarizeBtn.querySelector(".btn-label");
-  const apiKeySection      = document.getElementById("apiKeySection");
-  const apiKeyInput        = document.getElementById("apiKeyInput");
-  const saveKeyBtn         = document.getElementById("saveKeyBtn");
   const summaryBox         = document.getElementById("summaryBox");
   const summaryContent     = document.getElementById("summaryContent");
   const closeSummary       = document.getElementById("closeSummary");
@@ -44,6 +41,7 @@
 
   // ── State ─────────────────────────────────────────────────
   let highlights = [];
+  let groqApiKeyCache = "";
 
   // ── Init: Load highlights fresh on every popup open ───────
   loadHighlights();
@@ -59,6 +57,27 @@
     return new Promise((resolve) => {
       chrome.storage.local.set(data, resolve);
     });
+  }
+
+  // ── Env key loader (.env in extension root) ───────────────
+  async function getGroqApiKey() {
+    if (groqApiKeyCache) return groqApiKeyCache;
+
+    try {
+      const response = await fetch(chrome.runtime.getURL(".env"), {
+        cache: "no-store",
+      });
+      if (!response.ok) return "";
+
+      const envText = await response.text();
+      const match = envText.match(/^\s*GROQ_API_KEY\s*=\s*(.+)\s*$/m);
+      if (!match) return "";
+
+      groqApiKeyCache = match[1].trim().replace(/^['"]|['"]$/g, "");
+      return groqApiKeyCache;
+    } catch {
+      return "";
+    }
   }
 
   // ── Load and render highlights ────────────────────────────
@@ -190,44 +209,19 @@
   summarizeBtn.addEventListener("click", async () => {
     if (highlights.length === 0) return;
 
-    // Check for stored API key
-    const result = await storageGet({ openai_api_key: "" });
-    const apiKey = result.openai_api_key;
-
+    const apiKey = await getGroqApiKey();
     if (!apiKey) {
-      apiKeySection.classList.remove("hidden");
-      apiKeyInput.focus();
+      summaryContent.textContent =
+        "Error: GROQ_API_KEY not found in .env file.";
+      summaryContent.classList.add("error");
+      summaryBox.classList.remove("hidden");
       return;
     }
 
     await performSummary(apiKey);
   });
 
-  // Save API key then immediately summarize
-  saveKeyBtn.addEventListener("click", async () => {
-    const key = apiKeyInput.value.trim();
-    if (!key) {
-      apiKeyInput.focus();
-      return;
-    }
-
-    await storageSet({ openai_api_key: key });
-    apiKeySection.classList.add("hidden");
-
-    // Now perform the summary
-    if (highlights.length > 0) {
-      await performSummary(key);
-    }
-  });
-
-  // Allow Enter key in the API key field
-  apiKeyInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      saveKeyBtn.click();
-    }
-  });
-
-  // ── Call OpenAI API for summary ───────────────────────────
+  // ── Call Groq API for summary ──────────────────────────────
   async function performSummary(apiKey) {
     // Enter loading state
     summarizeBtnLabel.textContent = "Summarizing…";
@@ -242,7 +236,7 @@
 
     try {
       const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
+        "https://api.groq.com/openai/v1/chat/completions",
         {
           method: "POST",
           headers: {
@@ -250,7 +244,7 @@
             Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: "gpt-3.5-turbo",
+            model: "llama-3.3-70b-versatile",
             messages: [{ role: "user", content: promptText }],
             max_tokens: 300,
             temperature: 0.5,
@@ -310,286 +304,6 @@
   }
 
   // ── HTML Escape (prevent XSS) ─────────────────────────────
-  function escapeHtml(str) {
-    const div = document.createElement("div");
-    div.appendChild(document.createTextNode(str));
-    return div.innerHTML;
-  }
-})();
-
-
-  // ── State ─────────────────────────────────────────────────
-  let highlights = [];
-
-  // ── Init: Load highlights on popup open ───────────────────
-  loadHighlights();
-
-  // ── Storage helper (promise-based) ────────────────────────
-  function storageGet(keys) {
-    return new Promise((resolve) => {
-      chrome.storage.local.get(keys, resolve);
-    });
-  }
-
-  function storageSet(data) {
-    return new Promise((resolve) => {
-      chrome.storage.local.set(data, resolve);
-    });
-  }
-
-  // ── Load and render highlights ────────────────────────────
-  async function loadHighlights() {
-    const result = await storageGet({ highlights: [] });
-    highlights = result.highlights || [];
-    render();
-  }
-
-  // ── Render the highlight cards list ───────────────────────
-  function render() {
-    highlightList.innerHTML = "";
-    countBadge.textContent = highlights.length;
-
-    if (highlights.length === 0) {
-      emptyState.style.display = "flex";
-      highlightList.style.display = "none";
-      summarizeBtn.disabled = true;
-      return;
-    }
-
-    emptyState.style.display = "none";
-    highlightList.style.display = "flex";
-    summarizeBtn.disabled = false;
-
-    highlights.forEach((h, i) => {
-      const card = createCard(h, i);
-      highlightList.appendChild(card);
-    });
-  }
-
-  // ── Create a single highlight card element ────────────────
-  function createCard(h, index) {
-    const card = document.createElement("div");
-    card.className = "hv-card";
-    card.style.setProperty("--card-color", h.color);
-    card.style.animationDelay = index * 60 + "ms";
-    card.dataset.id = h.id;
-
-    // Extract domain from URL
-    let domain = "";
-    try {
-      domain = new URL(h.url).hostname.replace(/^www\./, "");
-    } catch {
-      domain = h.url;
-    }
-
-    const relTime = relativeTime(h.timestamp);
-
-    card.innerHTML = `
-      <div class="hv-card-text">${escapeHtml(h.text)}</div>
-      <div class="hv-card-meta">
-        <span class="hv-card-source">
-          <span>${escapeHtml(domain)}</span>
-          <span class="hv-card-dot">•</span>
-          <span>${relTime}</span>
-        </span>
-        <button class="hv-card-delete" aria-label="Delete highlight" title="Delete">🗑️</button>
-      </div>
-    `;
-
-    // Click card → copy text to clipboard
-    card.addEventListener("click", (e) => {
-      if (e.target.closest(".hv-card-delete")) return;
-      copyToClipboard(h.text);
-    });
-
-    // Delete button
-    const deleteBtn = card.querySelector(".hv-card-delete");
-    deleteBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      deleteHighlight(h.id, card);
-    });
-
-    return card;
-  }
-
-  // ── Delete a highlight ────────────────────────────────────
-  async function deleteHighlight(id, cardEl) {
-    // Animate out
-    cardEl.classList.add("hv-removing");
-
-    await new Promise((r) => setTimeout(r, 250));
-
-    highlights = highlights.filter((h) => h.id !== id);
-    await storageSet({ highlights });
-    render();
-  }
-
-  // ── Clear All (via settings button) ───────────────────────
-  settingsBtn.addEventListener("click", async () => {
-    if (highlights.length === 0) {
-      showToast("No highlights to clear");
-      return;
-    }
-
-    const confirmed = confirm(
-      "Are you sure you want to delete ALL highlights? This cannot be undone."
-    );
-    if (!confirmed) return;
-
-    highlights = [];
-    await storageSet({ highlights: [] });
-    // Also clear any summary
-    summaryResult.style.display = "none";
-    summaryResult.textContent = "";
-    render();
-    showToast("All highlights cleared");
-  });
-
-  // ── Copy to clipboard + toast ─────────────────────────────
-  async function copyToClipboard(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Copied!");
-    } catch {
-      showToast("Failed to copy");
-    }
-  }
-
-  // ── Toast notification ────────────────────────────────────
-  let toastTimer = null;
-  function showToast(message) {
-    clearTimeout(toastTimer);
-    toast.textContent = message;
-    toast.classList.add("hv-toast-visible");
-    toastTimer = setTimeout(() => {
-      toast.classList.remove("hv-toast-visible");
-    }, 1800);
-  }
-
-  // ── AI Summarize ──────────────────────────────────────────
-  summarizeBtn.addEventListener("click", async () => {
-    if (highlights.length === 0) return;
-
-    // Check for API key
-    const result = await storageGet({ openai_api_key: "" });
-    const apiKey = result.openai_api_key;
-
-    if (!apiKey) {
-      apiKeyBox.style.display = "block";
-      apiKeyInput.focus();
-      return;
-    }
-
-    await performSummary(apiKey);
-  });
-
-  // Save API key handler
-  apiKeySave.addEventListener("click", async () => {
-    const key = apiKeyInput.value.trim();
-    if (!key) {
-      apiKeyInput.focus();
-      return;
-    }
-
-    await storageSet({ openai_api_key: key });
-    apiKeyBox.style.display = "none";
-    showToast("API key saved");
-
-    // Now perform the summary
-    if (highlights.length > 0) {
-      await performSummary(key);
-    }
-  });
-
-  // Allow Enter key to save API key
-  apiKeyInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      apiKeySave.click();
-    }
-  });
-
-  // ── Call OpenAI API for summary ───────────────────────────
-  async function performSummary(apiKey) {
-    // Show loading state
-    summarizeLabel.textContent = "Summarizing…";
-    spinner.style.display = "inline-block";
-    summarizeBtn.disabled = true;
-    summaryResult.style.display = "none";
-    summaryResult.classList.remove("hv-error");
-
-    const promptText = `Summarize the following highlights in 3-4 concise bullet points:\n\n${highlights
-      .map((h) => h.text)
-      .join("\n---\n")}`;
-
-    try {
-      const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-3.5-turbo",
-            messages: [{ role: "user", content: promptText }],
-            max_tokens: 300,
-            temperature: 0.5,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        const errMsg =
-          errData?.error?.message || `API error (${response.status})`;
-        throw new Error(errMsg);
-      }
-
-      const data = await response.json();
-      const summary =
-        data.choices?.[0]?.message?.content?.trim() || "No summary returned.";
-
-      summaryResult.textContent = summary;
-      summaryResult.classList.remove("hv-error");
-      summaryResult.style.display = "block";
-    } catch (err) {
-      summaryResult.textContent = `Error: ${err.message}`;
-      summaryResult.classList.add("hv-error");
-      summaryResult.style.display = "block";
-    } finally {
-      // Reset button
-      summarizeLabel.textContent = "✨ Summarize All";
-      spinner.style.display = "none";
-      summarizeBtn.disabled = false;
-    }
-  }
-
-  // ── Relative Time Helper ──────────────────────────────────
-  function relativeTime(isoString) {
-    const now = new Date();
-    const then = new Date(isoString);
-    const diffMs = now - then;
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHr = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHr / 24);
-
-    if (diffSec < 60) return "just now";
-    if (diffMin < 60) return `${diffMin} min${diffMin !== 1 ? "s" : ""} ago`;
-    if (diffHr < 24) return `${diffHr} hour${diffHr !== 1 ? "s" : ""} ago`;
-    if (diffDay === 1) return "yesterday";
-    if (diffDay < 7) return `${diffDay} days ago`;
-
-    // Fallback: formatted date
-    const months = [
-      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    return `${months[then.getMonth()]} ${then.getDate()}`;
-  }
-
-  // ── HTML Escape (prevent XSS) ────────────────────────────
   function escapeHtml(str) {
     const div = document.createElement("div");
     div.appendChild(document.createTextNode(str));

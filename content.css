@@ -1,15 +1,14 @@
 /* ============================================================
    HighlightVault — Content Script Styles
-   Bubble styles are scoped inside a Shadow DOM host so they
-   will NOT leak into the page. These are injected into the
-   shadow root by content.js. This file is kept minimal as the
-   actual bubble styles live inside the shadow DOM.
+   The host element is appended to <body>. All bubble UI lives
+   inside a closed Shadow DOM so it cannot affect or be affected
+   by the host page's styles.
    ============================================================ */
 
-/* Host element — the bubble container attached to the page */
+/* Shadow-DOM host — zero footprint on the page */
 #highlightvault-bubble-host {
   position: fixed !important;
-  z-index: 999999 !important;
+  z-index: 2147483647 !important;
   pointer-events: none;
   top: 0;
   left: 0;
